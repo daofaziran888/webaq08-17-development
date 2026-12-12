@@ -267,3 +267,11 @@ h2 {
 .cm-item.error .cm-label { color: #ef4444; }
 .cm-empty { padding: 12px; text-align: center; color: var(--muted); font-size: 13px; }
 .cross-info { color: #22c55e; }
+/* 归档交班接续面板 */
+.handover-panel { margin: 12px 0; padding: 14px 16px; background: #fff; border: 1px solid var(--border); border-radius: 10px; }
+.handover-panel h3 { margin: 0 0 10px; font-size: 15px; }
+.workflow-message { min-height: 1.5em; margin: 6px 0; font-size: 13px; }
+.attempt-list { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
+.attempt-list li { margin-bottom: 4px; }
+.warn-text { color: #b42318; }
+.ok-text { color: #175849; }

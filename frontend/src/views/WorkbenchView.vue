@@ -37,6 +37,56 @@
       </div>
     </details>
 
+    <!-- 归档交班接续面板：仅归档管理显示；只读普通台账数据与交班结果，不请求完整班次明细 -->
+    <section v-if="meta.key === 'archive'" class="handover-panel" data-testid="archive-handover-panel">
+      <h3>归档交班接续</h3>
+      <form class="filter-bar" @submit.prevent="lookupHandover">
+        <label class="filter-item">
+          <span>档案编号 / 公报编号</span>
+          <input v-model="handoverCode" data-testid="handover-code" placeholder="交班带入，无需重新查找档案编号" />
+        </label>
+        <button class="btn" type="submit" data-testid="handover-lookup">核验交班资格</button>
+        <RouterLink class="btn ghost" to="/archive-handover">打开归档交班</RouterLink>
+      </form>
+      <p v-if="handoverMessage" class="workflow-message" role="status" data-testid="handover-ledger-message">{{ handoverMessage }}</p>
+      <table v-if="handoverShift" class="data-table">
+        <thead>
+          <tr>
+            <th>班次</th><th>公报编号</th><th>档案编号</th><th>明细状态</th><th>当前资格</th><th>办理留痕</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :data-testid="`ledger-handover-row-${handoverShift.id}`">
+            <td>{{ handoverShift.班次名称 }}</td>
+            <td>{{ handoverShift.公报编号 }}</td>
+            <td>{{ handoverShift.档案编号 }}</td>
+            <td>{{ handoverShift.明细状态 }}</td>
+            <td :data-testid="`ledger-eligibility-${handoverShift.id}`">{{ handoverEligibility?.message ?? '未核验' }}</td>
+            <td>
+              <ul class="attempt-list">
+                <li v-for="attempt in handoverAttempts" :key="attempt.id" :data-testid="`ledger-attempt-${attempt.id}`">
+                  第{{ attempt.轮次 }}轮 · {{ attempt.办理结果 }} · 实收{{ attempt.实际收档份数 }}份
+                  （确认时已办结分发{{ attempt.已办结分发份数 }}笔）
+                </li>
+                <li v-if="!handoverAttempts.length">尚无办理记录</li>
+              </ul>
+            </td>
+            <td>
+              <button
+                class="btn primary"
+                type="button"
+                data-testid="ledger-confirm-handover"
+                :disabled="!handoverEligibility?.eligible"
+                @click="confirmFromLedger"
+              >
+                人工确认续办
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
     <p class="status-legend">
       <span v-for="item in statusSummary" :key="item.status" class="legend-item">
         {{ item.status }}：{{ item.count }}
@@ -110,7 +160,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import {
   createEntry,
@@ -131,6 +182,16 @@ import {
   syncArchiveCopiesFromDistribution,
   monthlyStatistics,
 } from '@/domain/cross-module'
+import {
+  attemptsFor,
+  checkShiftEligibility,
+  confirmShiftArchive,
+  findShiftByCode,
+  type ArchiveShift,
+  type ShiftEligibility,
+} from '@/domain/archive-handover'
+
+const route = useRoute()
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -429,6 +490,59 @@ async function reload() {
     if (current === requestNumber) errorMessage.value = error instanceof Error ? error.message : '业务列表读取失败'
   }
 }
+
+// ====== 归档交班：从普通台账带交班上下文核验并确认，全程不请求完整班次明细 ======
+const handoverCode = ref('')
+const handoverShift = ref<ArchiveShift | null>(null)
+const handoverEligibility = ref<ShiftEligibility | null>(null)
+const handoverAttempts = ref<ReturnType<typeof attemptsFor>>([])
+const handoverMessage = ref('')
+
+function refreshHandoverContext(shift: ArchiveShift | null) {
+  handoverShift.value = shift
+  if (!shift) {
+    handoverEligibility.value = null
+    handoverAttempts.value = []
+    return
+  }
+  // 只读取交班留痕与实时资格，不展开完整班次明细，明细请求计数保持不变。
+  handoverEligibility.value = checkShiftEligibility(shift.id)
+  handoverAttempts.value = attemptsFor(shift.id)
+}
+
+function lookupHandover() {
+  handoverMessage.value = ''
+  const code = handoverCode.value.trim()
+  if (!code) {
+    handoverMessage.value = '请输入交班带入的档案编号或公报编号'
+    return
+  }
+  const shift = findShiftByCode(code)
+  refreshHandoverContext(shift)
+  handoverMessage.value = shift
+    ? `已定位交班班次「${shift.班次名称}」，未请求完整班次明细`
+    : '没有找到对应公报编号的归档交班'
+}
+
+function confirmFromLedger() {
+  if (!handoverShift.value) return
+  const result = confirmShiftArchive(handoverShift.value.id)
+  handoverMessage.value = result.message
+  if (result.ok) {
+    refreshHandoverContext(handoverShift.value)
+    void reload()
+  }
+}
+
+watch(() => route.query, (query) => {
+  if (meta.key !== 'archive') return
+  const code = typeof query.code === 'string' ? query.code : ''
+  if (code) {
+    handoverCode.value = code
+    refreshHandoverContext(findShiftByCode(code))
+    handoverMessage.value = '已从归档交班带回原交班与待办公报，可直接核验确认'
+  }
+}, { immediate: true })
 
 onMounted(reload)
 </script>

@@ -53,14 +53,27 @@
         </section>
         <section class="workflow-stage" aria-label="归档管理">
           <h4>归档管理</h4>
-          <p v-if="!result.archive.length">暂无该公报的归档登记</p>
+          <p v-if="result.handoverShift" class="handover-tag" data-testid="workflow-handover-tag">
+            归档交班班次：{{ result.handoverShift.班次名称 }}（尝试收档 {{ result.handoverShift.尝试收档份数 }} 份）
+          </p>
+          <p v-if="!result.archive.length && !result.handoverShift">暂无该公报的归档登记</p>
           <ul v-else>
             <li v-for="row in result.archive" :key="row.id">
               <strong>{{ row['档案位置'] }}</strong> {{ row['保存份数'] }} 份（{{ row.status }}）
               <button v-if="canOperate(row.status)" class="link" type="button" @click="execute('confirm-archive', row.id)">确认归档</button>
             </li>
           </ul>
+          <button
+            v-if="result.handoverShift && !result.archive.length"
+            class="link"
+            type="button"
+            data-testid="workflow-handover-confirm"
+            @click="execute('confirm-archive', 0)"
+          >
+            按归档交班尝试收档
+          </button>
           <RouterLink to="/archive">打开归档管理</RouterLink>
+          <RouterLink v-if="result.handoverShift" :to="`/archive-handover`">打开归档交班</RouterLink>
         </section>
       </div>
     </template>
@@ -116,5 +129,12 @@ function execute(operation: WorkflowOperation, rowId: number) {
 }
 .workflow-message {
   min-height: 1.5em;
+}
+.handover-tag {
+  margin: 0 0 .5rem;
+  padding: .35rem .5rem;
+  background: #e6ede7;
+  border-radius: .35rem;
+  font-size: 12px;
 }
 </style>
